@@ -1,31 +1,19 @@
 import 'package:flutter/rendering.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_mesh_transform/flutter_mesh_transform.dart';
 
 void main() {
   testWidgets('MeshTransform renders its child', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: MeshTransform(active: false, child: Text('hello'))),
-      ),
-    );
+    await tester.pumpWidget(_app(const MeshTransform(active: false, child: Text('hello'))));
 
     expect(find.text('hello'), findsOneWidget);
   });
 
   testWidgets('MeshTransform accepts active toggling without throwing', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: MeshTransform(active: false, child: Text('x'))),
-      ),
-    );
+    await tester.pumpWidget(_app(const MeshTransform(active: false, child: Text('x'))));
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: MeshTransform(active: true, child: Text('x'))),
-      ),
-    );
+    await tester.pumpWidget(_app(const MeshTransform(active: true, child: Text('x'))));
 
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('x'), findsOneWidget);
@@ -54,12 +42,13 @@ class _CountingChildState extends State<_CountingChild> {
   Widget build(BuildContext context) => const SizedBox(width: 100, height: 100);
 }
 
+Widget _app(Widget body) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Align(alignment: Alignment.topLeft, child: body),
+);
+
 Widget _host({required bool active, required Widget child, double maxBlur = 20.0}) {
-  return MaterialApp(
-    home: Scaffold(
-      body: MeshTransform(active: active, maxBlur: maxBlur, child: child),
-    ),
-  );
+  return _app(MeshTransform(active: active, maxBlur: maxBlur, child: child));
 }
 
 Finder _inMesh(Type type) => find.descendant(of: find.byType(MeshTransform), matching: find.byType(type));
