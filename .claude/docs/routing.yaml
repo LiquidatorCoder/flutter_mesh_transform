@@ -1,15 +1,12 @@
 # flutter_mesh_transform — verification routing policy
 #
-# The human-readable statement of the policy whose executable form lives in
-# tool/harness/lib/classify.mjs (tiers, lock resources, fingerprint excludes) and
-# tool/harness/lib/reviewpolicy.mjs (review modes).
+# The human-readable statement of the policy whose executable form is
+# .claude/harness/config.json (risk.rules, review.rules, verification.checks/inputs/ci)
+# plus .claude/harness/adapter.mjs (the in-process shader_contract check).
 #
-# LOCKSTEP: this file is NOT parsed at runtime. Node has no built-in YAML parser and
-# this is a Dart package with no YAML dependency, so duplicating the policy here is a
-# deliberate trade: readable policy, at the cost of having to change both files
-# together. Both this file and those two modules are listed in POLICY_FILES, so editing
-# either changes the verification policy fingerprint and invalidates every existing
-# verify.json — drift is loud, not silent.
+# This file is documentation only: nothing parses it, and since the verify-config task it
+# is no longer a `verification.policy_files` entry, so editing it does not stale verify
+# evidence. Keep it in step with config.json by hand.
 #
 # Everything below was derived by inspecting THIS repo. Nothing is inherited from
 # another project's conventions.
@@ -83,8 +80,25 @@ checks:
   publish_dry_run:
     cmd: flutter pub publish --dry-run
 
+# --- Selection: which checks of the tier a change runs -------------------------------
+# verification.selection: inputs. The tier (below) sets the check universe; each check then
+# runs only if a changed path matches its declared inputs. A live path no check declares
+# runs every check of the tier. Inputs, as declared in config.json:
+selection_inputs:
+  format: ["*.dart", "**/*.dart", "analysis_options.yaml", "**/analysis_options.yaml", "pubspec.yaml", "**/pubspec.yaml"]
+  analyze: ["*.dart", "**/*.dart", "analysis_options.yaml", "**/analysis_options.yaml", "pubspec.yaml", "**/pubspec.yaml", "pubspec.lock", "**/pubspec.lock", "shaders/**"]
+  shader_contract: ["shaders/**", "lib/**"]
+  test: ["lib/**", "test/**", "shaders/**", "pubspec.yaml", "pubspec.lock", "dart_test.yaml", "analysis_options.yaml"]
+  shader_compile: ["example/**", "lib/**", "shaders/**", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml"]
+  publish_dry_run:   # everything that lands in the pub archive (see .pubignore)
+    ["pubspec.yaml", "pubspec.lock", "README.md", "CHANGELOG.md", "LICENSE", "analysis_options.yaml", ".pubignore", ".gitignore", "lib/**", "shaders/**", "test/**", "example/**", "demo/**"]
+# Green CI on the exact head stands in for format/analyze/test/shader_compile/publish_dry_run
+# (verification.ci.covers -> ci.yml job "format · analyze · test · shader compile · publish dry-run").
+# shader_contract is not run by CI and always runs locally.
+
 # --- Classification: changed path -> required tier -------------------------------------
-# First match wins. Mirrors RULES in tool/harness/lib/classify.mjs.
+# First match wins. Mirrors risk.rules in .claude/harness/config.json. AGENTS.md and this
+# file have no rule: no check reads them, so they fall through to `*` (fast).
 classification:
   - match: "shaders/**"
     tier: full
@@ -127,12 +141,6 @@ classification:
   - match: "tool/harness/**"
     tier: normal
     why: verifier, gate and shader-contract logic.
-  - match: ".claude/docs/routing.yaml"
-    tier: normal
-    why: verification policy.
-  - match: "AGENTS.md"
-    tier: normal
-    why: the rules agents work from.
   - match: "example/**"
     tier: fast
     why: the demo app (publish_to; none); already covered by the root analyze.
@@ -150,7 +158,7 @@ classification:
     why: default floor — nothing here is verification-exempt.
 
 # --- Independent review ----------------------------------------------------------------
-# Mirrors RELEASE_PATH_PATTERNS in tool/harness/lib/reviewpolicy.mjs. Review is OPTIONAL
+# Mirrors review.rules in .claude/harness/config.json. Review is OPTIONAL
 # in this repo: it gates only the shader contract and the release path, because those are
 # the only two ways this package affects anyone outside the checkout.
 review:

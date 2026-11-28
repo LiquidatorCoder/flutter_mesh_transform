@@ -36,19 +36,58 @@ no code path from "could not check" to "passed", and none may be added.
 | `normal` | + test, shader_compile | + the widget suite and a real shader compile |
 | `full` | + publish_dry_run | + the pub.dev release gate |
 
-Which tier a change *requires* is decided by `tool/harness/lib/classify.mjs`, not by
-whoever runs the command. `verify` reports the classifier's answer in `required_tier`,
-and the gate refuses a completion verified below it.
+Which tier a change *requires* is decided by `risk.rules` in `.claude/harness/config.json`,
+not by whoever runs the command. `verify` reports that answer in `required_tier`, and the
+gate refuses a completion verified below it.
+
+## Check selection: only the checks a change can affect
+
+The tier fixes which checks are *eligible*; `verification.selection: "inputs"` then runs
+only those whose declared inputs a changed path matches (`verification.checks.<name>.inputs`,
+and `verification.inputs.shader_contract` for the in-process check the adapter adds).
+Each list is what that command actually reads:
+
+| Check | Inputs |
+|---|---|
+| `format` | every `.dart` file, `analysis_options.yaml`, `pubspec.yaml` (language version), root and `example/` |
+| `analyze` | the same plus both `pubspec.lock` files and `shaders/**` |
+| `shader_contract` | `shaders/**`, `lib/**` |
+| `test` | `lib/**`, `test/**`, `shaders/**`, root `pubspec.yaml`/`.lock`, `analysis_options.yaml` |
+| `shader_compile` | `example/**` plus the package it depends on by path: `lib/**`, `shaders/**`, root `pubspec.*`, `analysis_options.yaml` |
+| `publish_dry_run` | everything in the pub archive: `pubspec.*`, `README.md`, `CHANGELOG.md`, `LICENSE`, `.pubignore`, `.gitignore`, `analysis_options.yaml`, `lib/`, `shaders/`, `test/`, `example/`, `demo/` |
+
+What that means in practice (`tool/harness/verify --dry-run --json --files <path>`):
+
+- `test/…` → format, analyze, test (no shader build, no shader contract).
+- `example/lib/…` → format, analyze, shader_compile.
+- `README.md`, `demo/…`, `.pubignore` → nothing at the normal tier; `publish_dry_run` at full.
+- `CHANGELOG.md`, `LICENSE` → `publish_dry_run` (they are full-tier paths, and pub validates them).
+- `shaders/…`, `lib/flutter_mesh_transform.dart`, `pubspec.yaml` → everything that reads them.
+- `AGENTS.md`, `CLAUDE.md`, `.claude/docs/**`, `.github/**` → nothing (no check reads them).
+
+Fail-safe rules: a live path that no check declares runs every check of the tier; a change to
+`.claude/harness/**` or `tool/harness/**` runs every check. **Adding a file a check reads
+outside these globs means adding it to that check's inputs**, or a change to it will not run
+the check. `.claude/docs/routing.yaml` is documentation only and not a policy file.
+
+## CI evidence
+
+`verification.ci.covers` maps `format`, `analyze`, `test`, `shader_compile` and
+`publish_dry_run` to the `checks` job of `.github/workflows/ci.yml` (matched by its
+display name, `format · analyze · test · shader compile · publish dry-run`), which runs the
+same five commands with the same scope. A green run of that job on the exact head stands
+in for those checks; `shader_contract` is not run in CI and always runs locally. There is
+deliberately no `satisfies` tier: it would let CI stand in for `shader_contract` too. The
+`ios-e2e` job is not a cover — it is the device-level shader check AGENTS.md requires on
+its own.
 
 ## The checks
 
 ### `format` — `dart format --output=none --set-exit-if-changed .`
 
-**This currently FAILS on the repo's pre-existing code.** All three Dart files
-(`lib/flutter_mesh_transform.dart`, `test/mesh_transform_test.dart`,
-`example/lib/main.dart`) are unformatted as committed. That is a recorded baseline
-failure, not something the harness introduced and not something it silently fixed. Until
-someone runs `dart format .` deliberately, every tier reports `failed` on this check.
+Passes. The code base is written at 120 columns, so `analysis_options.yaml` sets
+`formatter: page_width: 120`; before that was configured this check failed on all three
+Dart files.
 
 ### `analyze` — `flutter analyze`
 
