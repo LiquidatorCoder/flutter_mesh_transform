@@ -5,7 +5,8 @@
   "name": "flutter_mesh_transform",
   "integration_branch": "main",
   "verification": {
-    "policy_files": ["analysis_options.yaml", ".claude/docs/routing.yaml"],
+    "selection": "inputs",
+    "policy_files": ["analysis_options.yaml"],
     "fingerprint_exclude": [
       ".dart_tool/",
       "build/",
@@ -19,30 +20,79 @@
       "format": {
         "cmd": ["dart", "format", "--output=none", "--set-exit-if-changed", "."],
         "description": "dart format --output=none --set-exit-if-changed .",
-        "requires_tool": "dart"
+        "requires_tool": "dart",
+        "inputs": [
+          "*.dart",
+          "**/*.dart",
+          "analysis_options.yaml",
+          "**/analysis_options.yaml",
+          "pubspec.yaml",
+          "**/pubspec.yaml"
+        ]
       },
       "analyze": {
         "cmd": ["flutter", "analyze"],
         "description": "flutter analyze",
-        "requires_tool": "flutter"
+        "requires_tool": "flutter",
+        "inputs": [
+          "*.dart",
+          "**/*.dart",
+          "analysis_options.yaml",
+          "**/analysis_options.yaml",
+          "pubspec.yaml",
+          "**/pubspec.yaml",
+          "pubspec.lock",
+          "**/pubspec.lock",
+          "shaders/**"
+        ]
       },
       "test": {
         "cmd": ["flutter", "test"],
         "description": "flutter test",
         "requires_tool": "flutter",
-        "requires_test_glob": { "dir": "test", "pattern": "_test\\.dart$" }
+        "requires_test_glob": { "dir": "test", "pattern": "_test\\.dart$" },
+        "inputs": ["lib/**", "test/**", "shaders/**", "pubspec.yaml", "pubspec.lock", "dart_test.yaml", "analysis_options.yaml"]
       },
       "shader_compile": {
         "cmd": ["flutter", "build", "bundle"],
         "description": "flutter build bundle (in example/) — compiles shaders/distortion.frag",
         "subdir": "example",
         "requires_tool": "flutter",
-        "requires_file": ["example/pubspec.yaml", "shaders/distortion.frag"]
+        "requires_file": ["example/pubspec.yaml", "shaders/distortion.frag"],
+        "inputs": ["example/**", "lib/**", "shaders/**", "pubspec.yaml", "pubspec.lock", "analysis_options.yaml"]
       },
       "publish_dry_run": {
         "cmd": ["flutter", "pub", "publish", "--dry-run"],
         "description": "flutter pub publish --dry-run",
-        "requires_tool": "flutter"
+        "requires_tool": "flutter",
+        "inputs": [
+          "pubspec.yaml",
+          "pubspec.lock",
+          "README.md",
+          "CHANGELOG.md",
+          "LICENSE",
+          "analysis_options.yaml",
+          ".pubignore",
+          ".gitignore",
+          "lib/**",
+          "shaders/**",
+          "test/**",
+          "example/**",
+          "demo/**"
+        ]
+      }
+    },
+    "inputs": {
+      "shader_contract": ["shaders/**", "lib/**"]
+    },
+    "ci": {
+      "workflows": ["ci.yml"],
+      "covers": {
+        "format": ["ci.yml#format · analyze · test · shader compile · publish dry-run"],
+        "analyze": ["ci.yml#format · analyze · test · shader compile · publish dry-run"],
+        "test": ["ci.yml#format · analyze · test · shader compile · publish dry-run"],
+        "shader_compile": ["ci.yml#format · analyze · test · shader compile · publish dry-run"],
+        "publish_dry_run": ["ci.yml#format · analyze · test · shader compile · publish dry-run"]
       }
     },
     "tiers": {
@@ -63,8 +113,6 @@
       { "match": "analysis_options.yaml", "tier": "normal", "why": "the flutter_lints rule set; a change here re-scopes every analyze run in the repo, example/ included" },
       { "match": "README.md", "tier": "normal", "why": "shipped in the pub.dev archive and rendered on the package page; 0.1.1 was released for nothing but broken demo-GIF URLs in it" },
       { "match": "tool/harness/**", "tier": "normal", "why": "verifier, gate and shader-contract logic" },
-      { "match": ".claude/docs/routing.yaml", "tier": "normal", "why": "verification policy" },
-      { "match": "AGENTS.md", "tier": "normal", "why": "the rules agents work from" },
       { "match": "example/**", "tier": "fast", "why": "the demo app (publish_to: none); not depended on by lib/, and already covered by the root `flutter analyze`, which analyses example/ too" },
       { "match": "demo/**", "tier": "fast", "why": "README media, referenced by absolute GitHub raw URL rather than by a path pub validates" },
       { "match": "docs/**", "tier": "fast", "why": "agent-facing documentation; not shipped in the archive" },

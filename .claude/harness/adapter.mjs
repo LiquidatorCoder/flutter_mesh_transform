@@ -76,6 +76,8 @@ function cmdChecks(ctx, names) {
       subdir: c.subdir,
       env: c.env,
       timeoutMs: c.timeout_ms,
+      // selection inputs pass through exactly as in the core default (defaultBuildVerificationPlan)
+      ...(c.inputs !== undefined ? { inputs: c.inputs } : {}),
       available: (actx) => {
         for (const tool of [].concat(c.requires_tool ?? bin)) {
           if (!toolOnPath(tool)) return `the \`${tool}\` CLI is not on PATH`;
