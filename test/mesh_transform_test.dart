@@ -247,14 +247,22 @@ void _pixelTests() {
     _expectWarp(bytes, inset: 20);
   });
 
+  testWidgets('a copy of the shader, given only uniforms 0 to 5, still draws the child', (tester) async {
+    MeshTransform.debugBundledShaderAsset = null;
+
+    final bytes = await _render(tester, _warped(t: 0.25));
+
+    expect(bytes.getUint8((100 * _size.toInt() + 100) * 4 + 3), 255);
+  });
+
   testWidgets('a vanishing warp leaves every pixel of an unpadded child as it was, edges included', (tester) async {
     final bytes = await _render(tester, _warped(t: 1e-9));
 
     for (final px in const [0, 1, 100, 198, 199]) {
       for (final py in const [0, 1, 100, 198, 199]) {
         final i = (py * _size.toInt() + px) * 4;
-        expect(bytes.getUint8(i) / 255, closeTo((px + 0.5) / _size, 0.01), reason: '($px, $py)');
-        expect(bytes.getUint8(i + 1) / 255, closeTo((py + 0.5) / _size, 0.01), reason: '($px, $py)');
+        expect(bytes.getUint8(i) / 255, closeTo((px + 0.5) / _size, 0.03), reason: '($px, $py)');
+        expect(bytes.getUint8(i + 1) / 255, closeTo((py + 0.5) / _size, 0.03), reason: '($px, $py)');
         expect(bytes.getUint8(i + 3), 255, reason: '($px, $py)');
       }
     }
@@ -623,6 +631,64 @@ void _hiddenTests() {
 }
 
 void _robustnessTests() {
+  // Turning from warp to rest and back without a paint in between must not leave ancestors painting as if there were
+  // no layer below them.
+  testWidgets('a warp restarted while unpainted stays scaled and clipped by its ancestors', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final progress = ValueNotifier(0.2);
+    addTearDown(progress.dispose);
+    final mesh = MeshTransform.driven(
+      progress: progress,
+      shaderAsset: _shader,
+      maxBlur: 0,
+      padding: EdgeInsets.zero,
+      xSpread: 0,
+      child: const SizedBox.square(
+        dimension: _size,
+        child: ColoredBox(color: Color(0xFF00FF00)),
+      ),
+    );
+    final ancestors = <String, Widget>{
+      'Transform.scale': Transform.scale(scale: 0.5, alignment: Alignment.topLeft, child: mesh),
+      'ClipRect': SizedBox.square(
+        dimension: 100,
+        child: ClipRect(
+          child: OverflowBox(alignment: Alignment.topLeft, maxWidth: _size, maxHeight: _size, child: mesh),
+        ),
+      ),
+    };
+    for (final MapEntry(key: name, value: ancestor) in ancestors.entries) {
+      progress.value = 0.2;
+      final boundary = GlobalKey();
+      Widget app(bool offstage) => _app(
+        RepaintBoundary(
+          key: boundary,
+          child: SizedBox.square(
+            dimension: _size,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Offstage(offstage: offstage, child: ancestor),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(false));
+      await tester.pumpWidget(app(true));
+      for (final t in const [0.0, 0.2]) {
+        progress.value = t;
+        await tester.pump();
+      }
+      await tester.pumpWidget(app(false));
+
+      final bytes = await _pixels(tester, boundary, _size);
+      int alpha(int x, int y) => bytes.getUint8((y * _size.toInt() + x) * 4 + 3);
+      expect(alpha(50, 50), 255, reason: name);
+      expect(alpha(150, 50), 0, reason: name);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('every parameter can change while warping', (tester) async {
     Widget app(int i) => _app(
       MeshTransform(

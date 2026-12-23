@@ -124,7 +124,8 @@ class MeshTransform extends StatefulWidget {
   ///
   /// A custom shader receives float uniforms 0 to 5 (width, height, progress,
   /// [xSpread], [yFalloff], [yTravel]) and the child as sampler 0. [direction]
-  /// and [focalPoint] apply only to the bundled shader.
+  /// and [focalPoint] apply only to the bundled shader: a copy of it must
+  /// hardcode `uDirection`, `uFocus` (0.5 is the centre) and `uPixelRatio`.
   final String shaderAsset;
 
   /// The direction the child travels as it warps away.
@@ -412,7 +413,12 @@ class _RenderMesh extends RenderProxyBox {
       if (_mode == _Mode.warp) markNeedsCompositedLayerUpdate();
       return;
     }
-    if (previous == _Mode.warp || _mode == _Mode.warp) markNeedsCompositingBitsUpdate();
+    if (previous == _Mode.warp || _mode == _Mode.warp) {
+      markNeedsCompositingBitsUpdate();
+      // Until the next paint the framework still counts this as a repaint boundary if it was one, and then keeps the
+      // change from the ancestors, which would go on painting as if there were no layer below them.
+      parent?.markNeedsCompositingBitsUpdate();
+    }
     if (previous == _Mode.warp) _release();
     markNeedsPaint();
     if (previous == _Mode.hidden || _mode == _Mode.hidden) markNeedsSemanticsUpdate();

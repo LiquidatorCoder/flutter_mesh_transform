@@ -5,6 +5,8 @@
 precision highp float;
 
 // Uniforms are addressed by index from Dart: 0..5 and sampler 0 are a public contract for custom shaders.
+// Only the bundled shader receives 6..8, so a copy of this file must hardcode uDirection, uFocus (0.5 = centre) and
+// uPixelRatio.
 uniform vec2 uSize;          // captured area in logical pixels (matches FlutterFragCoord units)
 uniform float uProgress;     // 0..1 animation progress, may overshoot
 uniform float uXSpread;      // cross-axis spread strength
@@ -19,7 +21,8 @@ out vec4 fragColor;
 
 void main() {
     vec2 p = FlutterFragCoord().xy / uSize;
-    vec2 pixels = uSize * uPixelRatio;
+    // 0 when never written, as in an unedited copy of this file.
+    vec2 pixels = uSize * (uPixelRatio > 0.0 ? uPixelRatio : 1.0);
 
     // Canonical frame: q.y = 0 is the leading edge, q.x runs across the direction of travel.
     vec2 q = p;

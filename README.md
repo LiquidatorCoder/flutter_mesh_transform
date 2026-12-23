@@ -64,7 +64,11 @@ MeshTransform(
 ```dart
 GestureDetector(
   onVerticalDragUpdate: (d) => controller.value -= d.primaryDelta! / 400,
-  onVerticalDragEnd: (d) => controller.fling(velocity: -d.primaryVelocity! / 400),
+  onVerticalDragEnd: (d) {
+    final velocity = -d.primaryVelocity! / 400;
+    // A slow release settles on the nearest side.
+    controller.fling(velocity: velocity.abs() > 0.5 ? velocity : (controller.value > 0.5 ? 1 : -1));
+  },
   child: MeshTransform.driven(
     progress: controller, // an AnimationController
     child: const PassCard(),
@@ -117,13 +121,14 @@ void main() {
 | `dampingRatio`      | `0.75`               | 1.0 is critical damping, below overshoots. Not in `driven`. |
 | `onEnd`             | none                 | Called when the spring settles. Not in `driven`. |
 | `hitTestWhenHidden` | `true`               | Whether a child warped out of view still takes taps. |
-| `shaderAsset`       | bundled              | Your own fragment shader. It receives width, height, progress, `xSpread`, `yFalloff` and `yTravel` as floats 0 to 5 and the child as sampler 0. |
+| `shaderAsset`       | bundled              | Your own fragment shader. It receives width, height, progress, `xSpread`, `yFalloff` and `yTravel` as floats 0 to 5 and the child as sampler 0. `direction` and `focalPoint` do not reach it. |
 
 ## Good to know
 
 - The warp is clipped to the child plus `padding` and `bleed`. If it looks cut off, give it more room, also on the side
   it comes back from: the spring overshoots a little.
 - Platform views (native maps, web views) cannot be captured, so they disappear while the warp is running.
+- Video and camera previews keep playing while the warp moves, but freeze while it is held halfway.
 - Hit testing uses the child's resting position, not its warped shape.
 
 ## Platforms

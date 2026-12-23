@@ -2,12 +2,12 @@
 
 ## 0.2.0
 
-Existing code compiles unchanged and every default keeps its value. Requires Flutter 3.41.
+Every default keeps its value and valid existing code works unchanged. Requires Flutter 3.41.
 
 New:
 
-- `MeshTransform.driven`: control the warp yourself from any `ValueListenable<double>`, such as a drag, a scroll
-  position or a route animation.
+- `MeshTransform.driven`: control the warp yourself from any `ValueListenable<double>`, such as a drag or a
+  route animation.
 - `direction`: warp up, right, down or left.
 - `focalPoint`: choose where the warp converges, for example on a dock icon.
 - `bleed`: room for the warp outside the layout box. Unlike `padding`, it does not move or resize anything.
@@ -31,8 +31,9 @@ Fixed:
 
 - The system's Reduce Motion and "remove animations" settings are respected: the warp jumps to its end state.
 - A child mounted with `active: true` no longer flashes on screen while the shader loads.
-- A zero, negative or non-finite `response` or `dampingRatio` could animate forever or render nothing. These values now
-  fail an assertion in debug builds and are corrected in release builds.
+- A zero, negative or non-finite `response` or `dampingRatio` could animate forever or render nothing. These values
+  now fail an assertion in debug builds and are corrected in release builds, as are a negative `maxBlur` or `yFalloff`
+  and other non-finite numbers.
 - The widget works without a `MediaQuery` above it.
 
 Other:
