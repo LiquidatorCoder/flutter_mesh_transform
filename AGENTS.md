@@ -6,17 +6,17 @@ exist yet, this file says so rather than inventing one.
 
 ## What this repo is
 
-`flutter_mesh_transform` — a Flutter package published to pub.dev (version `0.1.2`,
+`flutter_mesh_transform` — a Flutter package published to pub.dev (version `0.2.0`,
 `homepage`/`repository`: `github.com/LiquidatorCoder/flutter_mesh_transform`).
 
 It provides **one widget**: `MeshTransform`, which warps any child with a mesh
 distortion driven by a `SpringSimulation` and rendered by a GLSL fragment shader.
 
 ```
-lib/flutter_mesh_transform.dart   the ENTIRE public API — one file, ~160 lines
+lib/flutter_mesh_transform.dart   the ENTIRE public API — one file
 shaders/distortion.frag           the fragment shader; the effect itself
-test/mesh_transform_test.dart     the whole test suite — one file, two widget tests
-example/                          demo app with sliders (publish_to: none)
+test/mesh_transform_test.dart     the package test suite, shader pixels included
+example/                          demo app (publish_to: none) with its own widget and e2e tests
 demo/*.gif                        README media, linked by absolute GitHub raw URL
 analysis_options.yaml             flutter_lints ^6.0.0, no custom rules
 ```
@@ -31,9 +31,9 @@ decision to make with the user, not a convention to assume.
 | | |
 |---|---|
 | Dart SDK | `^3.11.1` (pubspec `environment:`) — local Dart 3.12.2 |
-| Flutter | `>=3.24.0` — local Flutter 3.44.3 stable |
+| Flutter | `>=3.41.0` — the first release with Dart 3.11 |
 | Lints | `flutter_lints ^6.0.0` |
-| Deps | `flutter_shaders ^0.1.3` (only non-SDK dependency) |
+| Deps | none outside the SDK; keep it that way |
 
 ### What this repo does NOT have
 
@@ -57,7 +57,7 @@ These are the repo's real commands — there is no script indirection to hide be
 ```bash
 dart format --output=none --set-exit-if-changed .   # format check
 flutter analyze                                      # covers lib/, test/ AND example/
-flutter test                                         # the two widget tests
+flutter test                                         # package tests, shader pixels included
 cd example && flutter build bundle                   # the ONLY shader compile
 flutter pub publish --dry-run                        # release gate
 ```
@@ -79,12 +79,15 @@ See `docs/agents/verification.md` for what each tier proves and what it does not
 `lib/flutter_mesh_transform.dart` writes them by index:
 
 ```dart
-shader..setFloat(0, size.width)    // uSize.x
-      ..setFloat(1, size.height)   // uSize.y
-      ..setFloat(2, t)             // uProgress
-      ..setFloat(3, widget.xSpread)
-      ..setFloat(4, widget.yFalloff)
-      ..setFloat(5, widget.yTravel)
+shader..setFloat(0, area.width)    // uSize.x
+      ..setFloat(1, area.height)   // uSize.y
+      ..setFloat(2, _t)            // uProgress
+      ..setFloat(3, _config.xSpread)
+      ..setFloat(4, _config.yFalloff)
+      ..setFloat(5, _config.yTravel)
+      ..setFloat(6, ...)           // uDirection   (bundled shader only)
+      ..setFloat(7, ...)           // uFocus       (bundled shader only)
+      ..setFloat(8, ...)           // uPixelRatio  (bundled shader only)
       ..setImageSampler(0, image); // uTexture
 ```
 
@@ -92,13 +95,14 @@ The two files are coupled by **order and count only**. Add, remove, reorder or w
 uniform on one side without the other and:
 
 - `flutter analyze` stays green (it is a `.frag`; the Dart is still well-typed),
-- `flutter test` stays green (`FragmentProgram.fromAsset` does not load under
-  `flutter_test` — every test runs the no-shader fallback),
+- `flutter test` catches it only through the pixel tests, which compare rendered pixels with
+  the formula (the package's own tests load the shader as `shaders/distortion.frag`),
 - `flutter build bundle` stays green (a reordered uniform block is still valid GLSL),
-- and at runtime **nothing is raised**: `_loadShader()` swallows every failure in
-  `catch (_)` and renders the child undistorted, by design.
+- and at runtime **nothing is raised**: a shader that fails to load is reported in
+  debug builds only and the child is rendered undistorted, by design.
 
-So the failure mode here is *silent wrong rendering*, not a crash or a red test.
+So the failure mode here is *silent wrong rendering*, not a crash. Slots 0..5 and sampler 0 are also
+a public contract: custom `shaderAsset` shaders rely on their order, so new uniforms are appended.
 
 `tool/harness/verify` runs a `shader_contract` check
 (`tool/harness/lib/shadercontract.mjs`) that catches count/coverage mismatches. It does
@@ -128,11 +132,11 @@ report a shader change as verified on the strength of a green suite.
   Changing one is a breaking visual change even though it compiles.
 - **The default `shaderAsset` hardcodes the package name**:
   `'packages/flutter_mesh_transform/shaders/distortion.frag'`. Renaming the package in
-  `pubspec.yaml` without updating that string breaks every consumer at runtime — and the
-  `catch (_)` means they get a silently missing effect, not an error.
+  `pubspec.yaml` without updating that string breaks every consumer at runtime — and
+  a failed load means they get a silently missing effect, not an error.
 - **`pubspec.yaml`'s `flutter: shaders:` block is what bundles the shader at all.**
   Removing or mistyping it ships a package whose effect silently never appears.
-- **`_programCache` is a `static` map keyed by asset path**, shared across every
+- **`_Programs` holds static maps keyed by asset path**, shared across every
   `MeshTransform` instance in the host app. Anything added to it lives for the process
   lifetime.
 - **Both `pubspec.lock` files are tracked**, and every Flutter command runs an implicit
@@ -151,7 +155,7 @@ report a shader change as verified on the strength of a green suite.
 - `dart format --set-exit-if-changed .` passes. The code base is written at 120 columns,
   so `analysis_options.yaml` sets `formatter: page_width: 120`; before that was configured
   the format check failed on all three Dart files.
-- `flutter analyze` passes. `flutter test` passes (2 tests). `flutter build bundle` in
+- `flutter analyze` passes. `flutter test` passes. `flutter build bundle` in
   `example/` passes. `flutter pub publish --dry-run` passes with 0 warnings.
 
 ## Working rules

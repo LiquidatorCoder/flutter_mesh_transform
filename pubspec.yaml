@@ -1,9 +1,13 @@
 name: flutter_mesh_transform
-description: A drop-in mesh distortion / warp effect for any Flutter widget, driven by a spring simulation and a fragment shader.
-version: 0.1.2
+description: Mesh warp (genie style) transitions for any widget. Spring or gesture driven, in four directions, rendered by a fragment shader.
+version: 0.2.0
 homepage: https://github.com/LiquidatorCoder/flutter_mesh_transform
 repository: https://github.com/LiquidatorCoder/flutter_mesh_transform
 issue_tracker: https://github.com/LiquidatorCoder/flutter_mesh_transform/issues
+
+screenshots:
+  - description: A window being pulled into its dock icon by MeshTransform.driven.
+    path: demo/screenshot.png
 
 topics:
   - shader
@@ -14,12 +18,11 @@ topics:
 
 environment:
   sdk: ^3.11.1
-  flutter: ">=3.24.0"
+  flutter: ">=3.41.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  flutter_shaders: ^0.1.3
 
 dev_dependencies:
   flutter_test:

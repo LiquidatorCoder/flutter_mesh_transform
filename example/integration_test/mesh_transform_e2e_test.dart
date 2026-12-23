@@ -103,13 +103,13 @@ void main() {
     debugPrint('E2E_PERF $key ${report[key]}');
   }
 
-  /// Layers that cost an offscreen pass: the shader sampler and image filters.
+  /// Layers that cost an offscreen pass: MeshTransform's warp layer and image filters.
   List<String> offscreenLayers() {
     final found = <String>[];
     void visit(Layer? layer) {
       if (layer == null) return;
       final name = layer.runtimeType.toString();
-      if (layer is ImageFilterLayer || name.contains('ShaderSampler')) {
+      if (layer is ImageFilterLayer || name == '_MeshLayer') {
         found.add(name);
       }
       if (layer is ContainerLayer) {
@@ -137,7 +137,7 @@ void main() {
   });
 
   testWidgets('card: warps away, returns, and rests without offscreen passes', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
     final card = find.text('Abhay Maurya');
     expect(card, findsOneWidget);
@@ -158,117 +158,186 @@ void main() {
   });
 
   testWidgets('pay: send and return, and a double tap toggles once', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('pay'));
+    await tester.tap(find.byKey(const Key('tab_pay')));
     await tester.pumpAndSettle();
-    final amount = find.text('\$889');
+    final card = find.byKey(const Key('pay_card'));
 
-    await measure(tester, 'pay_send', () => tester.tap(amount), settleAtLeast: const Duration(milliseconds: 1300));
-    expect(meshAround(tester, amount).active, isTrue);
+    await measure(tester, 'pay_send', () => tester.tap(card), settleAtLeast: const Duration(milliseconds: 1300));
+    expect(meshAround(tester, card).active, isTrue);
+    expect(find.text('\$889 sent'), findsOneWidget);
+    expect(find.text('to Kristen Anderson'), findsOneWidget);
 
     await measure(
       tester,
       'pay_return',
-      () => tester.tap(amount, warnIfMissed: false),
+      () => tester.tap(find.text('Undo')),
       settleAtLeast: const Duration(milliseconds: 1300),
     );
-    expect(meshAround(tester, amount).active, isFalse);
+    expect(meshAround(tester, card).active, isFalse);
 
     // A second tap while the send is still pending must not cancel it.
-    await tester.tap(amount);
+    await tester.tap(card);
     await Future<void>.delayed(const Duration(milliseconds: 120));
-    await tester.tap(amount, warnIfMissed: false);
+    await tester.tap(card, warnIfMissed: false);
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     await tester.pumpAndSettle();
-    final afterDoubleTap = meshAround(tester, amount).active;
+    final afterDoubleTap = meshAround(tester, card).active;
     report['pay_double_tap_sent'] = afterDoubleTap;
     expect(afterDoubleTap, isTrue, reason: 'a double tap should behave like one tap');
   });
 
   testWidgets('tab bar stays clear of the home indicator', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
     final view = tester.view;
     final screenBottom = view.physicalSize.height / view.devicePixelRatio;
     final safeBottom = view.padding.bottom / view.devicePixelRatio;
-    final tabBar = tester.getRect(find.byType(TabBar));
+    final tabBar = tester.getRect(find.byKey(const Key('bottom_bar')));
     report['tab_bar_bottom_gap'] = screenBottom - tabBar.bottom;
     expect(tabBar.bottom, lessThanOrEqualTo(screenBottom - safeBottom + 0.5));
   });
 
   testWidgets('grid: staggered warp across six instances', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('grid'));
+    await tester.tap(find.byKey(const Key('tab_grid')));
     await tester.pumpAndSettle();
     expect(find.byType(MeshTransform), findsNWidgets(6));
 
     await measure(
       tester,
       'grid_stagger',
-      () => tester.tap(find.text('1')),
+      () => tester.tap(find.byKey(const Key('tile_0'))),
       settleAtLeast: const Duration(milliseconds: 2400),
     );
+    for (final m in tester.widgetList<MeshTransform>(find.byType(MeshTransform))) {
+      expect(m.active, isTrue, reason: 'the tiles stay away until the next tap');
+    }
+    await tester.tap(find.byKey(const Key('grid_return')));
+    await tester.pumpAndSettle();
     for (final m in tester.widgetList<MeshTransform>(find.byType(MeshTransform))) {
       expect(m.active, isFalse);
     }
   });
 
-  testWidgets('controls: every slider drives the live widget', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+  testWidgets('dock: drag tracks the finger, fling minimises, the icon restores', (tester) async {
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
-    final before = meshAround(tester, find.text('Abhay Maurya'));
+    await tester.tap(find.byKey(const Key('tab_dock')));
+    await tester.pumpAndSettle();
+    final window = find.byKey(const Key('dock_window'));
+    double progress() => tester.widget<MeshTransform>(find.byType(MeshTransform)).progress!.value;
 
-    await tester.tap(find.byIcon(Icons.tune));
+    final gesture = await tester.startGesture(tester.getCenter(window));
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(0, 10));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    final dragged = progress();
+    report['dock_drag_progress_after_80px'] = dragged;
+    expect(dragged, inExclusiveRange(0.05, 0.5));
+    // Hold still, so the release carries no velocity.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await gesture.up();
     await tester.pumpAndSettle();
-    final sliders = find.byType(Slider);
-    expect(sliders, findsNWidgets(5));
+    expect(progress(), 0, reason: 'a short slow drag settles back open');
+
+    await measure(tester, 'dock_fling', () => tester.fling(window, const Offset(0, 140), 2000));
+    expect(progress(), 1);
+    expect(offscreenLayers(), isEmpty, reason: 'a minimised window should not render offscreen');
+
+    await measure(tester, 'dock_restore', () => tester.tap(find.byKey(const Key('dock_notes'))));
+    expect(progress(), 0);
+    expect(offscreenLayers(), isEmpty);
+
+    await measure(tester, 'dock_minimise', () => tester.tap(find.byKey(const Key('minimise'))));
+    expect(progress(), 1);
+
+    // Catching the window on its way back must not make it jump.
+    await tester.tap(find.byKey(const Key('dock_notes')));
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final caught = await tester.startGesture(tester.getCenter(window));
+    final held = progress();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(progress(), held);
+    expect(held, inExclusiveRange(0, 1));
+    await caught.up();
+    await tester.pumpAndSettle();
+    expect(progress(), 0);
+  });
+
+  testWidgets('controls: every slider drives the live widget', (tester) async {
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
+    await tester.pumpAndSettle();
+    final card = find.text('Abhay Maurya');
+    final before = meshAround(tester, card);
+
+    await tester.tap(find.byKey(const Key('controls')));
+    await tester.pumpAndSettle();
     final view = tester.view;
     final visibleBottom = (view.physicalSize.height - view.padding.bottom) / view.devicePixelRatio;
-    report['sheet_last_slider_bottom_gap'] = visibleBottom - tester.getRect(sliders.last).bottom;
-    expect(tester.getRect(sliders.last).bottom, lessThanOrEqualTo(visibleBottom), reason: 'the sheet must not clip');
-    for (var i = 0; i < 5; i++) {
-      await tester.drag(sliders.at(i), const Offset(-40, 0));
-      await tester.pump();
+    final sliders = find.byType(Slider);
+    for (final (section, count) in [('shape', 4), ('feel', 2), ('path', 1)]) {
+      await tester.tap(find.byKey(Key('section_$section')));
+      await tester.pumpAndSettle();
+      expect(sliders, findsNWidgets(count));
+      for (var i = 0; i < count; i++) {
+        await tester.ensureVisible(sliders.at(i));
+        await tester.pumpAndSettle();
+        await tester.drag(sliders.at(i), const Offset(-40, 0));
+        // A released feel slider replays by itself.
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        await tester.pumpAndSettle();
+      }
+      report['sheet_last_slider_bottom_gap_$section'] = visibleBottom - tester.getRect(sliders.last).bottom;
+      expect(tester.getRect(sliders.last).bottom, lessThanOrEqualTo(visibleBottom), reason: 'the sheet must not clip');
     }
+    await tester.tap(find.byKey(const Key('direction_left')));
     await tester.pumpAndSettle();
 
-    final after = meshAround(tester, find.text('Abhay Maurya'));
+    final after = meshAround(tester, card);
     expect(after.xSpread, isNot(before.xSpread));
     expect(after.yFalloff, isNot(before.yFalloff));
     expect(after.yTravel, isNot(before.yTravel));
+    expect(after.maxBlur, isNot(before.maxBlur));
     expect(after.response, isNot(before.response));
     expect(after.dampingRatio, isNot(before.dampingRatio));
+    expect(after.focalPoint, isNot(before.focalPoint));
+    expect(after.direction, AxisDirection.left);
 
     // Replay runs the visible demo while the sheet stays open, and reset restores the defaults.
     await tester.tap(find.byKey(const Key('replay')));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(meshAround(tester, find.text('Abhay Maurya')).active, isTrue);
+    expect(meshAround(tester, card).active, isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     await tester.pumpAndSettle();
-    expect(meshAround(tester, find.text('Abhay Maurya')).active, isFalse);
-    expect(find.byType(Slider), findsNWidgets(5), reason: 'replay must not close the sheet');
+    expect(meshAround(tester, card).active, isFalse);
+    expect(find.byKey(const Key('replay')), findsOneWidget, reason: 'replay must not close the sheet');
 
     await tester.tap(find.byKey(const Key('reset')));
     await tester.pumpAndSettle();
-    final reset = meshAround(tester, find.text('Abhay Maurya'));
+    final reset = meshAround(tester, card);
     expect(reset.xSpread, before.xSpread);
     expect(reset.yFalloff, before.yFalloff);
     expect(reset.yTravel, before.yTravel);
+    expect(reset.maxBlur, before.maxBlur);
     expect(reset.response, before.response);
     expect(reset.dampingRatio, before.dampingRatio);
+    expect(reset.focalPoint, before.focalPoint);
+    expect(reset.direction, before.direction);
   });
 
   testWidgets('controls: replay from the warped state plays back and out again', (tester) async {
-    await tester.pumpWidget(const MeshTransformApp());
+    await tester.pumpWidget(const MeshTransformApp(autoPlay: false));
     await tester.pumpAndSettle();
     final card = find.text('Abhay Maurya');
     await tester.tap(card);
     await tester.pumpAndSettle();
     expect(meshAround(tester, card).active, isTrue);
 
-    await tester.tap(find.byIcon(Icons.tune));
+    await tester.tap(find.byKey(const Key('controls')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('replay')));
     await tester.pump(const Duration(milliseconds: 100));
@@ -353,45 +422,58 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pumpWidget(app(true));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<Opacity>(find.descendant(of: find.byType(MeshTransform), matching: find.byType(Opacity))).opacity,
-      0,
-    );
+    expect(find.byType(MeshTransform), paintsNothing);
     expect(offscreenLayers(), isEmpty);
     await tester.tap(find.byKey(const Key('target')), warnIfMissed: false);
     expect(taps, 1);
   });
 
   testWidgets('a shaderAsset that fails to load falls back to the plain child', (tester) async {
+    final boundary = GlobalKey();
     Widget app(String asset) => MaterialApp(
       home: Center(
-        child: MeshTransform(
-          active: true,
-          shaderAsset: asset,
-          child: const SizedBox(width: 200, height: 200, child: ColoredBox(color: Colors.teal)),
+        child: RepaintBoundary(
+          key: boundary,
+          child: MeshTransform(
+            active: true,
+            maxBlur: 0,
+            shaderAsset: asset,
+            child: const SizedBox(width: 200, height: 200, child: ColoredBox(color: Colors.teal)),
+          ),
         ),
       ),
     );
-    Opacity opacity() =>
-        tester.widget<Opacity>(find.descendant(of: find.byType(MeshTransform), matching: find.byType(Opacity)));
+    Future<int> centreAlpha() async {
+      final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await render.toImage();
+      final bytes = (await image.toByteData())!;
+      final alpha = bytes.getUint8(((image.height ~/ 2) * image.width + image.width ~/ 2) * 4 + 3);
+      image.dispose();
+      return alpha;
+    }
 
     await tester.pumpWidget(app(_shaderAsset));
     await tester.pumpAndSettle();
-    expect(opacity().opacity, 0, reason: 'with the real shader a fully warped child is hidden');
+    expect(find.byType(MeshTransform), paintsNothing, reason: 'with the real shader a fully warped child is hidden');
 
     await tester.pumpWidget(app('packages/flutter_mesh_transform/shaders/missing.frag'));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(opacity().opacity, 1, reason: 'the previous shader must not outlive a failed replacement');
-    expect(offscreenLayers().where((l) => l.contains('ShaderSampler')), isEmpty);
+    expect(await centreAlpha(), 255, reason: 'the previous shader must not outlive a failed replacement');
   });
 
   // The Dart side writes the shader's uniforms by index only, so a reordered or swapped uniform compiles, passes every
   // structural check and silently draws the wrong warp. This renders a child whose colour encodes its own coordinates
   // (red = x / width, green = y / height) and checks that each output pixel sampled the position distortion.frag's
   // formula predicts for the values passed to MeshTransform.
-  testWidgets('rendered pixels follow distortion.frag for the given parameters', (tester) async {
+  Future<void> checkPixels(
+    WidgetTester tester, {
+    AxisDirection direction = AxisDirection.up,
+    double focalPoint = 0,
+    double bleed = 0,
+  }) async {
     const xSpread = 0.7, yFalloff = 2.0, yTravel = 0.25, size = 200.0;
+    final extent = size + bleed * 2;
     final boundary = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
@@ -399,16 +481,23 @@ void main() {
           alignment: Alignment.topLeft,
           child: RepaintBoundary(
             key: boundary,
-            child: const MeshTransform(
-              active: true,
-              maxBlur: 0,
-              padding: EdgeInsets.zero,
-              xSpread: xSpread,
-              yFalloff: yFalloff,
-              yTravel: yTravel,
-              child: SizedBox.square(
-                dimension: size,
-                child: CustomPaint(painter: _CoordinatePainter()),
+            child: Padding(
+              padding: EdgeInsets.all(bleed),
+              child: MeshTransform(
+                key: ValueKey((direction, focalPoint, bleed)),
+                active: true,
+                maxBlur: 0,
+                padding: EdgeInsets.zero,
+                bleed: EdgeInsets.all(bleed),
+                direction: direction,
+                focalPoint: focalPoint,
+                xSpread: xSpread,
+                yFalloff: yFalloff,
+                yTravel: yTravel,
+                child: const SizedBox.square(
+                  dimension: size,
+                  child: CustomPaint(painter: _CoordinatePainter()),
+                ),
               ),
             ),
           ),
@@ -418,22 +507,34 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
+    final ratio = tester.view.devicePixelRatio;
     final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await render.toImage();
+    final image = await render.toImage(pixelRatio: ratio);
     final bytes = (await image.toByteData())!;
-    expect(image.width, size.toInt());
+    expect(image.width, (extent * ratio).ceil());
 
     var checked = 0;
     var worst = 0.0;
-    for (var gy = 0; gy < 12; gy++) {
-      for (var gx = 0; gx < 12; gx++) {
-        final px = 8 + gx * 16, py = 8 + gy * 16;
-        // distortion.frag at uProgress = 1, in the widget's own coordinates.
-        final x = px + 0.5, y = py + 0.5;
-        final nx = x / size, ny = y / size;
-        var xOffset = (nx - 0.5) * 2 * xSpread;
-        xOffset *= math.pow(math.max(1.0 - ny, 0.0), yFalloff);
-        final u = (x + xOffset * size) / size, v = (y + size * yTravel) / size;
+    for (var gy = 0; gy < 24; gy++) {
+      for (var gx = 0; gx < 24; gx++) {
+        final px = ((gx + 0.5) / 24 * image.width).floor(), py = ((gy + 0.5) / 24 * image.height).floor();
+        // distortion.frag at uProgress = 1, in units of the captured area.
+        final p = Offset((px + 0.5) / (extent * ratio), (py + 0.5) / (extent * ratio));
+        final q = switch (direction) {
+          AxisDirection.up => p,
+          AxisDirection.right => Offset(p.dy, 1 - p.dx),
+          AxisDirection.down => Offset(p.dx, 1 - p.dy),
+          AxisDirection.left => Offset(p.dy, p.dx),
+        };
+        final falloff = math.pow(math.max(1.0 - q.dy, 0.0), yFalloff);
+        final s = Offset(q.dx + (q.dx - (focalPoint + 1) / 2) * 2 * xSpread * falloff, q.dy + yTravel);
+        final uv = switch (direction) {
+          AxisDirection.up => s,
+          AxisDirection.right => Offset(1 - s.dy, s.dx),
+          AxisDirection.down => Offset(s.dx, 1 - s.dy),
+          AxisDirection.left => Offset(s.dy, s.dx),
+        };
+        final u = (uv.dx * extent - bleed) / size, v = (uv.dy * extent - bleed) / size;
 
         final i = (py * image.width + px) * 4;
         final r = bytes.getUint8(i) / 255, g = bytes.getUint8(i + 1) / 255, a = bytes.getUint8(i + 3) / 255;
@@ -445,10 +546,53 @@ void main() {
         }
       }
     }
-    report['shader_pixel_check'] = {'points': checked, 'worst_error': worst};
-    debugPrint('E2E_PERF shader_pixel_check points=$checked worst=$worst');
-    expect(checked, greaterThan(40));
-    expect(worst, lessThan(0.04), reason: 'the warp does not match distortion.frag for these uniforms');
+    image.dispose();
+    final key = 'shader_pixel_check ${direction.name} focus=$focalPoint bleed=$bleed';
+    report[key] = {'points': checked, 'worst_error': worst};
+    debugPrint('E2E_PERF $key points=$checked worst=$worst');
+    expect(checked, greaterThan(100), reason: key);
+    expect(worst, lessThan(0.04), reason: '$key: the warp does not match distortion.frag for these uniforms');
+  }
+
+  testWidgets('rendered pixels follow distortion.frag in all four directions', (tester) async {
+    for (final direction in AxisDirection.values) {
+      await checkPixels(tester, direction: direction);
+    }
+  });
+
+  testWidgets('rendered pixels follow distortion.frag for a focal point and a bleed', (tester) async {
+    for (final direction in AxisDirection.values) {
+      await checkPixels(tester, direction: direction, focalPoint: 0.6);
+    }
+    await checkPixels(tester, bleed: 20);
+  });
+
+  testWidgets('a static child is captured once per warp, a changing one again', (tester) async {
+    Widget app(bool active, Widget child) => MaterialApp(
+      home: Center(
+        child: MeshTransform(
+          active: active,
+          yTravel: 0.5,
+          child: SizedBox.square(dimension: 200, child: child),
+        ),
+      ),
+    );
+    Future<int> capturesDuringWarp(Widget child) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(false, child));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final before = MeshTransform.debugCaptureCount;
+      await tester.pumpWidget(app(true, child));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return MeshTransform.debugCaptureCount - before;
+    }
+
+    final still = await capturesDuringWarp(const ColoredBox(color: Colors.teal));
+    final spinning = await capturesDuringWarp(const CircularProgressIndicator());
+    report['captures_per_warp'] = {'static': still, 'animating': spinning};
+    debugPrint('E2E_PERF captures_per_warp static=$still animating=$spinning');
+    expect(still, 1);
+    expect(spinning, greaterThan(5));
   });
 
   testWidgets('child state survives a full warp cycle with the shader loaded', (tester) async {
