@@ -13,7 +13,7 @@
 
 repo:
   name: flutter_mesh_transform
-  kind: dart-flutter-package            # published to pub.dev; version 0.1.1
+  kind: dart-flutter-package            # published to pub.dev; version 0.2.0
   shape: |
     One public widget (MeshTransform) in a single file, lib/flutter_mesh_transform.dart,
     whose visible behaviour is produced by a GLSL fragment shader,
@@ -21,7 +21,7 @@ repo:
     animated by a SpringSimulation. example/ is a demo app (publish_to: none) with
     ios/android/macos directories that belong to it, not to the package.
   toolchain:
-    flutter: ">=3.24.0"                 # pubspec environment:; local Flutter 3.44.3
+    flutter: ">=3.41.0"                 # pubspec environment:
     dart_sdk: "^3.11.1"                 # local Dart 3.12.2
     lints: flutter_lints ^6.0.0         # via analysis_options.yaml
   absent:
@@ -66,10 +66,8 @@ checks:
   test:
     cmd: flutter test
     note: |
-      Real, and small: one file, two widget tests. Neither exercises the shader (
-      FragmentProgram.fromAsset does not load under flutter_test, so both run the
-      no-shader fallback path), the spring simulation, or any constructor tunable. A
-      green `test` is not coverage of the warp.
+      One file. Loads the real shader and compares rendered pixels with the formula, so a
+      swapped uniform fails here; runs on the test backend, not on a GPU.
   shader_compile:
     cmd: flutter build bundle          # run in example/
     note: |

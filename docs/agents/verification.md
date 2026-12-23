@@ -78,7 +78,7 @@ display name, `format · analyze · test · shader compile · publish dry-run`),
 same five commands with the same scope. A green run of that job on the exact head stands
 in for those checks; `shader_contract` is not run in CI and always runs locally. There is
 deliberately no `satisfies` tier: it would let CI stand in for `shader_contract` too. The
-`ios-e2e` job is not a cover — it is the device-level shader check AGENTS.md requires on
+`ios-e2e` and `android-e2e` jobs are not covers — they are the device-level shader check AGENTS.md requires on
 its own.
 
 ## The checks
@@ -102,18 +102,17 @@ The repo-specific one, and the reason it exists:
 
 `shaders/distortion.frag` declares its uniforms positionally, and Flutter's
 `ui.FragmentShader` exposes no uniform *names* — only integer slots. So
-`lib/flutter_mesh_transform.dart` writes them by index (`setFloat(0..5)`,
+`lib/flutter_mesh_transform.dart` writes them by index (`setFloat(0..8)`,
 `setImageSampler(0)`). The two files are coupled by **order and count only**, enforced by
 nothing in the toolchain:
 
 - `flutter analyze` sees nothing — it is a `.frag` file, and the Dart is still well-typed.
-- `flutter test` sees nothing — `FragmentProgram.fromAsset` does not load under
-  `flutter_test`, so every test runs the widget's no-shader fallback.
+- `flutter test` sees it only through the pixel tests in `test/mesh_transform_test.dart`.
 - `flutter build bundle` sees nothing — a reordered uniform block is still *valid GLSL*.
-- At runtime nothing is raised: `_loadShader()` swallows failures in `catch (_)` and
-  renders the child undistorted, by design.
+- At runtime nothing is raised: a failed load is only printed in debug builds and the child is
+  rendered undistorted, by design.
 
-So this check is the only thing in the repo that can catch it. It compares the shader's
+It is the cheap structural half; the pixel tests are the other. It compares the shader's
 declared float-slot width (`float`=1, `vec2`=2, … `mat4`=16) and sampler count against
 the indices the Dart actually writes, and fails if any declared slot is unwritten or any
 written slot is undeclared.
@@ -128,16 +127,14 @@ whose width it does not know is reported as a problem, never as agreement.
 
 ### `test` — `flutter test`
 
-**Real, and honestly small.** One file, `test/mesh_transform_test.dart`, two widget
-tests: that `MeshTransform` renders its child, and that toggling `active` does not throw.
-Both currently pass.
+The package suite. It loads the real shader (as `shaders/distortion.frag`; the asset key differs inside
+the package's own tests, hence `MeshTransform.debugBundledShaderAsset`) and compares rendered pixels with
+the formula for every direction, so a swapped uniform fails here. It also covers the spring's end, reduced
+motion, capture counts, hit testing and invalid parameters.
 
-What they do **not** cover: the shader path (never loaded under `flutter_test`), the
-spring simulation, `maxBlur`, `padding`, and every other constructor tunable. This repo
-has a test suite; it does not have test coverage of its actual effect. A green `test` here
-is a much weaker statement than a green `test` in a repo with real coverage, and any
-change to the warp itself needs to be confirmed by running `example/` by hand and saying
-so in the task's plan.
+It renders with the test backend, not with Impeller on a GPU: a change to the warp still needs the e2e
+suite on a device and a look at `example/`. `example/test/` (layout at several screen sizes) runs in CI
+only.
 
 There are also `RunnerTests.swift` files under `example/ios/` and `example/macos/`; both
 are untouched `flutter create` boilerplate, wired into no verifier tier, and prove

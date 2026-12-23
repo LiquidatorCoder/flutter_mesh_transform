@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.2.0
+
+Every default keeps its value and valid existing code works unchanged. Requires Flutter 3.41.
+
+New:
+
+- `MeshTransform.driven`: control the warp yourself from any `ValueListenable<double>`, such as a drag or a
+  route animation.
+- `direction`: warp up, right, down or left.
+- `focalPoint`: choose where the warp converges, for example on a dock icon.
+- `bleed`: room for the warp outside the layout box. Unlike `padding`, it does not move or resize anything.
+- `onEnd`: called when the spring settles.
+- `hitTestWhenHidden`: set it to `false` to let taps through a child that is warped out of view.
+- `MeshTransform.precache()`: load the shader before the first warp.
+
+Rendering:
+
+- Warped content is sampled smoothly. It used the nearest pixel before, which made text and edges jagged.
+- Edges are antialiased, also with no padding, and strongly squeezed areas no longer shimmer.
+- The shader uses `highp` precision; `mediump` could not hold pixel positions accurately on some Android GPUs.
+
+Performance:
+
+- A child that does not change is captured once per warp instead of once per frame.
+- An animation frame no longer rebuilds widgets or repaints the child.
+- Captured textures are limited to 4096 pixels on the longest side.
+
+Fixed:
+
+- The system's Reduce Motion and "remove animations" settings are respected: the warp jumps to its end state.
+- A child mounted with `active: true` no longer flashes on screen while the shader loads.
+- A zero, negative or non-finite `response` or `dampingRatio` could animate forever or render nothing. These values
+  now fail an assertion in debug builds and are corrected in release builds, as are a negative `maxBlur` or `yFalloff`
+  and other non-finite numbers.
+- The widget works without a `MediaQuery` above it.
+
+Other:
+
+- The package has no dependencies besides Flutter (`flutter_shaders` is gone).
+- New example app with a dock demo, tuning controls and "Copy code".
+
 ## 0.1.2
 
 - Fix: the child's `State` is no longer recreated every time `active` changes (the blur and shader wrappers used to be
