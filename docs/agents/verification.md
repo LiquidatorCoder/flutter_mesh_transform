@@ -78,7 +78,7 @@ display name, `format · analyze · test · shader compile · publish dry-run`),
 same five commands with the same scope. A green run of that job on the exact head stands
 in for those checks; `shader_contract` is not run in CI and always runs locally. There is
 deliberately no `satisfies` tier: it would let CI stand in for `shader_contract` too. The
-`ios-e2e` job is not a cover — it is the device-level shader check AGENTS.md requires on
+`ios-e2e` and `android-e2e` jobs are not covers — they are the device-level shader check AGENTS.md requires on
 its own.
 
 ## The checks

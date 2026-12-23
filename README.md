@@ -133,8 +133,8 @@ void main() {
 
 ## Platforms
 
-iOS, Android, macOS and web. For every change, CI compares rendered pixels with the warp formula on an iOS simulator.
-Windows and Linux should work but are untested.
+iOS, Android, macOS and web. For every change, CI compares rendered pixels with the warp formula on an iOS simulator
+and an Android emulator. Windows and Linux should work but are untested.
 
 ## Example
 

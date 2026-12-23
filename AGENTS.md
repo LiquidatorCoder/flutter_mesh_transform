@@ -41,7 +41,7 @@ Recorded so nobody wires work to something that does not exist:
 
 - **CI is one workflow**, `.github/workflows/ci.yml`: on every PR and push to `main` it runs
   format, analyze, test, the example shader compile and `pub publish --dry-run` — the same
-  commands as below. It is not a substitute for looking at the shader on a device.
+  commands as below, plus the e2e suite on an iOS simulator and an Android emulator. It is not a substitute for looking at the shader on a device.
 - **No Makefile and no script runner.** Every command below is invoked directly.
 - **No code generation** — no `build_runner`, no generated files, no codegen step.
 - **No native code of its own.** The `ios/`, `android/` and `macos/` directories belong
